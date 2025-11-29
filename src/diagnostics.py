@@ -4,7 +4,12 @@ Run this to verify system readiness and tune parameters.
 """
 import time
 import psutil
-import pyglet
+import sys
+import os
+
+# Add parent directory to path for imports
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
 from src.config import DEBUG
 from src.utils import get_logger
 

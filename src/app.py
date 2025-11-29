@@ -1,11 +1,17 @@
 import os
+import sys
 import time
 import threading
 import pyglet
+
+# Add parent directory to path
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
 from src.config import PAGES_DIR
-from src.utils import list_pngs
+from src.utils import list_pngs, get_logger
 from src.renderer import Renderer
 from src.leap_bridge import LeapBridge
+from src.audio import AudioManager
 
 class App:
     def __init__(self):
