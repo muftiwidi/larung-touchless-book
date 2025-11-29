@@ -3,7 +3,7 @@ import pyglet
 from typing import List, Optional
 
 class Renderer:
-    def __init__(self, window_width: int = 1024, window_height: int = 768):
+    def __init__(self, window_width: int = 1024, window_height: int = 768, on_page_commit=None):
         self.window = pyglet.window.Window(width=window_width, height=window_height, caption='Larung Touchless Book')
         self.pages: List[pyglet.image.AbstractImage] = []
         self.sprites: List[pyglet.sprite.Sprite] = []
@@ -12,6 +12,7 @@ class Renderer:
         self._transition_alpha = 0.0
         self._transition_target: Optional[int] = None
         self._transition_duration = 0.4  # seconds
+        self._on_page_commit = on_page_commit
         self._transition_start_ts: Optional[float] = None
 
         @self.window.event
@@ -70,6 +71,11 @@ class Renderer:
             # Ensure final sprite is fully opaque
             self.sprites[self.current_index].opacity = 255
             pyglet.clock.unschedule(self._update_transition)
+            if callable(self._on_page_commit):
+                try:
+                    self._on_page_commit(self.current_index)
+                except Exception:
+                    pass
 
     def _begin_transition_to(self, target_index: int):
         if target_index == self.current_index:
