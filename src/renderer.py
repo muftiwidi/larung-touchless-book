@@ -1,34 +1,101 @@
 import os
 import pyglet
-from typing import List
+from typing import List, Optional
 
 class Renderer:
     def __init__(self, window_width: int = 1024, window_height: int = 768):
         self.window = pyglet.window.Window(width=window_width, height=window_height, caption='Larung Touchless Book')
-        self.pages: List[pyglet.sprite.Sprite] = []
+        self.pages: List[pyglet.image.AbstractImage] = []
+        self.sprites: List[pyglet.sprite.Sprite] = []
         self.current_index = 0
+        self.transitioning = False
+        self._transition_alpha = 0.0
+        self._transition_target: Optional[int] = None
+        self._transition_duration = 0.4  # seconds
+        self._transition_start_ts: Optional[float] = None
+
         @self.window.event
         def on_draw():
             self.window.clear()
-            if self.pages:
-                self.pages[self.current_index].draw()
+            self.draw_frame()
+
+    def _make_centered_sprite(self, image: pyglet.image.AbstractImage) -> pyglet.sprite.Sprite:
+        sprite = pyglet.sprite.Sprite(image)
+        sprite.x = (self.window.width - sprite.width) // 2
+        sprite.y = (self.window.height - sprite.height) // 2
+        return sprite
 
     def load_pages(self, page_paths: List[str]):
         self.pages = []
+        self.sprites = []
         for path in page_paths:
-            image = pyglet.image.load(path)
-            sprite = pyglet.sprite.Sprite(image)
-            sprite.x = (self.window.width - sprite.width) // 2
-            sprite.y = (self.window.height - sprite.height) // 2
-            self.pages.append(sprite)
+            img = pyglet.image.load(path)
+            self.pages.append(img)
+            self.sprites.append(self._make_centered_sprite(img))
+        self.current_index = 0
+
+    def draw_frame(self):
+        if not self.sprites:
+            return
+        if not self.transitioning or self._transition_target is None:
+            self.sprites[self.current_index].opacity = 255
+            self.sprites[self.current_index].draw()
+            return
+
+        # Crossfade between current and target using alpha
+        src = self.sprites[self.current_index]
+        dst = self.sprites[self._transition_target]
+
+        # Draw destination underneath at partial opacity
+        dst.opacity = int(255 * self._transition_alpha)
+        src.opacity = int(255 * (1.0 - self._transition_alpha))
+        dst.draw()
+        src.draw()
+
+    def _update_transition(self, dt: float):
+        if not self.transitioning or self._transition_target is None:
+            return
+        if self._transition_start_ts is None:
+            self._transition_start_ts = pyglet.clock.get_time()
+        elapsed = pyglet.clock.get_time() - self._transition_start_ts
+        t = min(max(elapsed / self._transition_duration, 0.0), 1.0)
+        self._transition_alpha = t
+        if t >= 1.0:
+            # Commit transition
+            self.current_index = self._transition_target
+            self.transitioning = False
+            self._transition_target = None
+            self._transition_alpha = 0.0
+            self._transition_start_ts = None
+            # Ensure final sprite is fully opaque
+            self.sprites[self.current_index].opacity = 255
+            pyglet.clock.unschedule(self._update_transition)
+
+    def _begin_transition_to(self, target_index: int):
+        if target_index == self.current_index:
+            return
+        if target_index < 0 or target_index >= len(self.sprites):
+            return
+        if self.transitioning:
+            return
+        self.transitioning = True
+        self._transition_target = target_index
+        self._transition_alpha = 0.0
+        self._transition_start_ts = None
+        # Schedule crossfade updates
+        pyglet.clock.schedule_interval(self._update_transition, 1/60.0)
 
     def next_page(self):
-        if self.pages:
-            self.current_index = min(self.current_index + 1, len(self.pages) - 1)
+        if not self.sprites:
+            return
+        target = min(self.current_index + 1, len(self.sprites) - 1)
+        self._begin_transition_to(target)
 
     def prev_page(self):
-        if self.pages:
-            self.current_index = max(self.current_index - 1, 0)
+        if not self.sprites:
+            return
+        target = max(self.current_index - 1, 0)
+        self._begin_transition_to(target)
 
     def run(self):
         pyglet.app.run()
