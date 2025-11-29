@@ -1,5 +1,6 @@
-opencv-python
-mediapipe
+pyglet>=2.0.0
 numpy
-Pillow
-pygame
+sounddevice
+soundfile
+python-dotenv
+pytest
