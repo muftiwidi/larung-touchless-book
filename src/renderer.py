@@ -1,10 +1,19 @@
 import os
 import pyglet
 from typing import List, Optional
+from src.config import FULLSCREEN, WINDOW_WIDTH, WINDOW_HEIGHT
 
 class Renderer:
-    def __init__(self, window_width: int = 1024, window_height: int = 768, on_page_commit=None):
-        self.window = pyglet.window.Window(width=window_width, height=window_height, caption='Larung Touchless Book')
+    def __init__(self, window_width: int = None, window_height: int = None, on_page_commit=None):
+        # Use config defaults if not specified
+        width = window_width or WINDOW_WIDTH
+        height = window_height or WINDOW_HEIGHT
+        self.window = pyglet.window.Window(
+            width=width, 
+            height=height, 
+            caption='Larung Touchless Book',
+            fullscreen=FULLSCREEN
+        )
         self.pages: List[pyglet.image.AbstractImage] = []
         self.sprites: List[pyglet.sprite.Sprite] = []
         self.current_index = 0

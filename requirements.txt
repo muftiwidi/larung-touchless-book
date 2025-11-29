@@ -4,3 +4,4 @@ sounddevice
 soundfile
 python-dotenv
 pytest
+psutil
