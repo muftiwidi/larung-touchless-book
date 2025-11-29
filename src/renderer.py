@@ -1,5 +1,6 @@
 import os
 import pyglet
+import time
 from typing import List, Optional
 from src.config import FULLSCREEN, WINDOW_WIDTH, WINDOW_HEIGHT
 
@@ -65,9 +66,11 @@ class Renderer:
     def _update_transition(self, dt: float):
         if not self.transitioning or self._transition_target is None:
             return
+        # Accumulate elapsed using dt from scheduler for compatibility across pyglet versions
         if self._transition_start_ts is None:
-            self._transition_start_ts = pyglet.clock.get_time()
-        elapsed = pyglet.clock.get_time() - self._transition_start_ts
+            self._transition_start_ts = 0.0
+        self._transition_start_ts += dt
+        elapsed = self._transition_start_ts
         t = min(max(elapsed / self._transition_duration, 0.0), 1.0)
         self._transition_alpha = t
         if t >= 1.0:
