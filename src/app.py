@@ -10,7 +10,8 @@ from src.leap_bridge import LeapBridge
 class App:
     def __init__(self):
         self.renderer = Renderer()
-        self.leap = LeapBridge()
+        # LeapBridge expects a callback: on_swipe(direction)
+        self.leap = LeapBridge(self._on_swipe)
 
     def load_content(self):
         pages = list_pngs(PAGES_DIR)
@@ -20,17 +21,14 @@ class App:
             self.renderer.load_pages(pages)
 
     def start_gestures(self):
-        def loop():
-            self.leap.start()
-            while True:
-                action = self.leap.get_action()
-                if action == 'next':
-                    self.renderer.next_page()
-                elif action == 'prev':
-                    self.renderer.prev_page()
-                time.sleep(0.05)
-        t = threading.Thread(target=loop, daemon=True)
-        t.start()
+        # Start the Leap gesture bridge in its own thread
+        self.leap.start()
+
+    def _on_swipe(self, direction: str):
+        if direction == 'right':
+            self.renderer.next_page()
+        elif direction == 'left':
+            self.renderer.prev_page()
 
     def bind_keys(self):
         @self.renderer.window.event
