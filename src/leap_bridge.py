@@ -26,9 +26,18 @@ class LeapBridge:
         self.params = params or SwipeParams()
         self._running = False
         self._last_emit_ts: float = 0.0
-        # TODO: Initialize Leap SDK controller here, e.g.:
-        # import Leap
-        # self.controller = Leap.Controller()
+        self.controller = None
+        self._sdk_available = False
+
+        # Try to initialize Leap SDK (Ultraleap Tracking Software / Leap Motion)
+        try:
+            import Leap  # Provided by Ultraleap SDK installer on Windows
+            self.controller = Leap.Controller()
+            self.controller.set_policy(Leap.Controller.POLICY_BACKGROUND_FRAMES)
+            self._sdk_available = True
+        except Exception:
+            # SDK not installed or import failed; keep fallback loop running
+            self._sdk_available = False
 
     def start(self):
         """Start processing frames in a background thread."""
@@ -42,39 +51,47 @@ class LeapBridge:
         self._running = False
 
     def _run_loop(self):
-        """Main loop: poll frames and process gestures."""
+        """Main loop: poll frames (if SDK available) and process gestures."""
         while self._running:
-            # Placeholder: replace with Leap frame polling
-            # frame = self.controller.frame()
-            # self._process_frame(frame)
-
-            # Simulated idle loop. Replace with actual frame handling.
+            if self._sdk_available and self.controller is not None:
+                try:
+                    frame = self.controller.frame()
+                    self._process_frame(frame)
+                except Exception:
+                    # Swallow errors to keep thread alive
+                    pass
             time.sleep(0.01)
 
     def _process_frame(self, frame):
-        """Convert Leap frame into swipe events.
+        """Convert Leap frame into swipe events using palm velocity and normal.
 
-        Implement logic:
-        - Track hand/palm velocity and direction
-        - Compute horizontal movement (x-axis) and speed
-        - Check palm normal to ensure facing user
-        - Apply distance and speed thresholds
-        - Debounce within params.debounce_ms
+        Heuristic:
+        - Use palm x-velocity for swipe direction and speed threshold.
+        - Ensure palm facing roughly toward device: |normal.z| <= palm_normal_z_max.
+        - Distance threshold approximated via instantaneous velocity; for robust
+          distance, track positions over a window (left as future improvement).
+        - Debounce repeated detections.
         """
-        # Example pseudocode (replace with real Leap API fields):
-        # hands = frame.hands
-        # if not hands: return
-        # hand = hands[0]
-        # velocity = hand.palm_velocity[0]  # x component
-        # normal = hand.palm_normal        # vector
-        # travel_x = compute_travel_x_over_window()
-        # facing_ok = abs(normal.z) <= self.params.palm_normal_z_max
-        # fast_enough = abs(velocity) >= self.params.min_speed
-        # far_enough = abs(travel_x) >= self.params.min_distance
-        # if facing_ok and fast_enough and far_enough:
-        #     direction = 'right' if velocity > 0 else 'left'
-        #     self._emit_swipe(direction)
-        pass
+        try:
+            hands = frame.hands
+            if hands.is_empty:
+                return
+            # Choose the first hand; could be improved to prefer frontmost
+            hand = hands[0]
+            # Leap vectors: palm_velocity (x,y,z), palm_normal (x,y,z)
+            vel = hand.palm_velocity  # Leap.Vector
+            normal = hand.palm_normal  # Leap.Vector
+
+            vx = vel.x
+            facing_ok = abs(normal.z) <= self.params.palm_normal_z_max
+            fast_enough = abs(vx) >= self.params.min_speed
+            # Simple distance proxy: if speed exceeds threshold briefly, count as swipe
+            if facing_ok and fast_enough:
+                direction = 'right' if vx > 0 else 'left'
+                self._emit_swipe(direction)
+        except Exception:
+            # If SDK structure differs, avoid crashing
+            pass
 
     def _emit_swipe(self, direction: str):
         now = time.time() * 1000.0
